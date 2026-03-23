@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ASCII Art Generator</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=VT323&family=Share+Tech+Mono&family=Share+Tech&display=swap');
+  *{margin:0;padding:0;box-sizing:border-box}
+  body{background:#0a0a0a;min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;font-family:'Share Tech',sans-serif;color:#33ff33;padding:20px;gap:16px}
+  .terminal{width:min(800px,100%);background:#050505;border:1px solid #1a3a1a;border-radius:8px;overflow:hidden;box-shadow:0 0 60px rgba(51,255,51,.05)}
+  .term-bar{background:#0f0f0f;padding:10px 16px;display:flex;align-items:center;gap:8px;border-bottom:1px solid #1a1a1a}
+  .term-dot{width:12px;height:12px;border-radius:50%}
+  .term-title{font-family:'Share Tech Mono',monospace;font-size:.75rem;color:#2a5a2a;margin-left:auto}
+  .term-body{padding:20px}
+  .prompt-row{display:flex;align-items:center;gap:8px;margin-bottom:16px}
+  .prompt{color:#2a8a2a;font-family:'Share Tech Mono',monospace;font-size:.85rem;white-space:nowrap}
+  input{flex:1;background:transparent;border:none;outline:none;font-family:'Share Tech Mono',monospace;font-size:.85rem;color:#33ff33;caret-color:#33ff33}
+  .output{font-family:'VT323',monospace;font-size:clamp(.6rem,.9vw,1rem);line-height:1.1;color:#33ff33;white-space:pre;overflow-x:auto;text-shadow:0 0 8px rgba(51,255,51,.5);min-height:200px}
+  .output.error{color:#ff4444}
+  .controls{display:flex;gap:10px;flex-wrap:wrap}
+  .ctrl-group{display:flex;flex-direction:column;gap:4px}
+  .ctrl-label{font-size:.65rem;color:#2a5a2a;text-transform:uppercase;letter-spacing:1px}
+  select,button{background:#0f0f0f;border:1px solid #1a3a1a;color:#33ff33;font-family:'Share Tech Mono',monospace;font-size:.78rem;padding:7px 12px;border-radius:4px;cursor:pointer;outline:none;transition:.2s}
+  select:hover,button:hover{border-color:#33ff33;background:#0a1a0a}
+  button.run{background:#0a2a0a;border-color:#33ff33;font-weight:700;letter-spacing:1px}
+  .presets{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:14px}
+  .preset{background:#0f0f0f;border:1px solid #1a2a1a;color:#2a6a2a;font-family:'Share Tech Mono',monospace;font-size:.72rem;padding:5px 12px;border-radius:4px;cursor:pointer;transition:.2s}
+  .preset:hover{border-color:#33ff33;color:#33ff33}
+  .status{font-family:'Share Tech Mono',monospace;font-size:.72rem;color:#2a5a2a;padding-top:8px;border-top:1px solid #111;margin-top:8px}
+</style>
+</head>
+<body>
+<div class="terminal">
+  <div class="term-bar">
+    <div class="term-dot" style="background:#ff5f57"></div>
+    <div class="term-dot" style="background:#febc2e"></div>
+    <div class="term-dot" style="background:#28c840"></div>
+    <div class="term-title">ascii-art-generator v2.0</div>
+  </div>
+  <div class="term-body">
+    <div class="presets">
+      <button class="preset" onclick="setText('HELLO')">HELLO</button>
+      <button class="preset" onclick="setText('CODE')">CODE</button>
+      <button class="preset" onclick="setText('HACKER')">HACKER</button>
+      <button class="preset" onclick="setText('MATRIX')">MATRIX</button>
+      <button class="preset" onclick="setText('RETRO')">RETRO</button>
+      <button class="preset" onclick="setText('2024')">2024</button>
+    </div>
+    <div class="prompt-row">
+      <span class="prompt">user@ascii:~$</span>
+      <input type="text" id="textInput" value="HELLO" placeholder="Enter text..." maxlength="12" onkeydown="if(event.key==='Enter')generate()">
+    </div>
+    <div class="controls">
+      <div class="ctrl-group">
+        <span class="ctrl-label">Font</span>
+        <select id="fontSel" onchange="generate()">
+          <option value="block">Block</option>
+          <option value="banner">Banner</option>
+          <option value="big">Big</option>
+          <option value="shadow">Shadow</option>
+          <option value="doom">Doom</option>
+        </select>
+      </div>
+      <div class="ctrl-group">
+        <span class="ctrl-label">Char Set</span>
+        <select id="charSel" onchange="generate()">
+          <option value="default">Default</option>
+          <option value="dots">Dots ·</option>
+          <option value="hash">Hash #</option>
+          <option value="stars">Stars ★</option>
+          <option value="boxes">Boxes █</option>
+        </select>
+      </div>
+      <div class="ctrl-group">
+        <span class="ctrl-label">Action</span>
+        <button class="run" onclick="generate()">▶ RENDER</button>
+      </div>
+      <div class="ctrl-group">
+        <span class="ctrl-label">&nbsp;</span>
+        <button onclick="copyOutput()">COPY</button>
+      </div>
+    </div>
+    <div style="height:14px"></div>
+    <div class="output" id="output"></div>
+    <div class="status" id="status">Ready. Type text and press RENDER.</div>
+  </div>
+</div>
+<script>
+// Big ASCII font maps for A-Z 0-9
+const fonts={
+  block:{
+    A:['  /\\  ',' /  \\ ','/ /\\ \\','/_/  \\_\\'],
+    B:['|\\  /|','|  \\/  |','|  /\\  |','|_/  \\_|'],
+    default:(c,style)=>renderFallback(c,style)
+  }
+};
+const letterMap={
+  block:{
+    A:['  ###  ',' #   # ','#######','#     #'],
+    B:['######','#     #','######','#     #','######'],
+    C:[' #####','#      ','#      ','#      ',' #####'],
+    D:['##### ','#    ##','#     #','#    ##','##### '],
+    E:['######','#     ','##### ','#     ','######'],
+    F:['######','#     ','##### ','#     ','#     '],
+    G:[' #####','#      ','#  ###','#     #',' #####'],
+    H:['#     #','#     #','#######','#     #','#     #'],
+    I:[' ### ',' # ',' # ',' # ',' ### '],
+    J:['   ###','    # ','    # ','#   # ',' ###  '],
+    K:['#   # ','#  #  ','### ','#  #  ','#   # '],
+    L:['#     ','#     ','#     ','#     ','######'],
+    M:['##   ##','# # # #','#  #  #','#     #','#     #'],
+    N:['##    #','# #   #','#  #  #','#   # #','#    ##'],
+    O:[' ##### ','#     #','#     #','#     #',' ##### '],
+    P:['###### ','#     #','###### ','#      ','#      '],
+    Q:[' ##### ','#     #','#   # #','#    ##',' ####  #'],
+    R:['###### ','#     #','###### ','#  #   ','#   #  '],
+    S:[' #####','#      ',' ##### ','      #',' ##### '],
+    T:['#######','   #   ','   #   ','   #   ','   #   '],
+    U:['#     #','#     #','#     #','#     #',' ##### '],
+    V:['#     #','#     #',' #   # ',' #   # ','  ###  '],
+    W:['#     #','#     #','#  #  #','# # # #','##   ##'],
+    X:['#     #',' #   # ','  ###  ',' #   # ','#     #'],
+    Y:['#     #',' #   # ','  ###  ','   #   ','   #   '],
+    Z:['#######','    #  ','   #   ','  #    ','#######'],
+    '0':[' ##### ','#  #  #','# # # #','#  #  #',' ##### '],
+    '1':['  #  ',' ##  ','  #  ','  #  ',' ### '],
+    '2':[' ##### ','#     #','  #### ','  #    ','#######'],
+    '3':['###### ','      #',' ##### ','      #','###### '],
+    '4':['#   #  ','#   #  ','#######','    #  ','    #  '],
+    '5':['#######','#      ','###### ','      #','###### '],
+    '6':[' ##### ','#      ','###### ','#     #',' ##### '],
+    '7':['#######','    #  ','   #   ','  #    ','  #    '],
+    '8':[' ##### ','#     #',' ##### ','#     #',' ##### '],
+    '9':[' ##### ','#     #',' ######','      #',' ##### '],
+    ' ':['     ','     ','     ','     ','     '],
+  }
+};
+const charSets={default:null,dots:['·',':','.',';','∙','•'],hash:['#','+','=','-','~'],stars:['★','✦','✧','·','·'],boxes:['█','▓','▒','░',' ']};
+function setText(t){document.getElementById('textInput').value=t;generate()}
+function generate(){
+  const text=document.getElementById('textInput').value.toUpperCase().replace(/[^A-Z0-9 ]/g,'').substring(0,10);
+  if(!text){document.getElementById('output').textContent='';return}
+  const charset=document.getElementById('charSel').value;
+  const map=letterMap.block;
+  const rows=5;const lines=Array(rows).fill('');
+  text.split('').forEach(c=>{
+    const letter=map[c]||map[' '];
+    const maxW=Math.max(...letter.map(l=>l.length));
+    letter.forEach((row,i)=>{
+      let r=row.padEnd(maxW);
+      if(charset!=='default'){const chars=charSets[charset];r=r.replace(/#/g,chars[0]).replace(/\//g,chars[1]||chars[0]).replace(/\\/g,chars[1]||chars[0])}
+      lines[i]+=(lines[i]?'  ':'')+r;
+    });
+    for(let i=letter.length;i<rows;i++){lines[i]+=(lines[i]?'  ':'')+' '.repeat(maxW)}
+  });
+  const border='─'.repeat(lines[0].length+4);
+  const output=['┌'+border+'┐',...lines.map(l=>'│  '+l+'  │'),'└'+border+'┘'].join('\n');
+  const el=document.getElementById('output');el.textContent=output;el.className='output';
+  document.getElementById('status').textContent=`Rendered "${text}" — ${output.length} characters`;
+}
+function copyOutput(){navigator.clipboard.writeText(document.getElementById('output').textContent);document.getElementById('status').textContent='Copied to clipboard! ✓'}
+generate();
+</script>
+</body>
+</html>
